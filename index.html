@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Эпизод I: Дело о Тайном Санте</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { height:100%; overflow:hidden; background:#000; font-family:-apple-system,"Segoe UI",sans-serif; color:#fff; }
+  
+  /* Звездное небо */
+  body::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+    background-image: radial-gradient(white, rgba(255,255,255,.2) 2px, transparent 3px),
+                      radial-gradient(white, rgba(255,255,255,.15) 1px, transparent 2px),
+                      radial-gradient(white, rgba(255,255,255,.1) 2px, transparent 3px);
+    background-size: 550px 550px, 350px 350px, 250px 250px;
+    background-position: 0 0, 40px 60px, 130px 270px;
+    opacity: 0.6; z-index: 0;
+  }
+
+  /* ================= ЭКРАН 1: ВОПРОС ================= */
+  #intro-screen {
+    position: absolute; inset: 0; z-index: 20;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    transition: opacity 0.8s ease;
+  }
+  #intro-screen.fade-out { opacity: 0; pointer-events: none; }
+
+  .disclaimer-top {
+    position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
+    width: 90%; max-width: 400px; padding: 12px 20px;
+    text-align: center; font-size: 14px; font-weight: bold; line-height: 1.6;
+    border: 3px solid #ff0000; border-radius: 12px; background: rgba(0,0,0,0.7);
+    animation: glow-garland 4s infinite alternate;
+  }
+  @keyframes glow-garland {
+    0% { box-shadow: 0 0 15px #ff0000, inset 0 0 10px #ff0000; border-color: #ff0000; color: #ffb3b3; }
+    25% { box-shadow: 0 0 15px #00ff00, inset 0 0 10px #00ff00; border-color: #00ff00; color: #b3ffb3; }
+    50% { box-shadow: 0 0 15px #00aaff, inset 0 0 10px #00aaff; border-color: #00aaff; color: #b3d9ff; }
+    75% { box-shadow: 0 0 15px #ffff00, inset 0 0 10px #ffff00; border-color: #ffff00; color: #ffffb3; }
+    100% { box-shadow: 0 0 15px #ff00ff, inset 0 0 10px #ff00ff; border-color: #ff00ff; color: #ffb3ff; }
+  }
+
+  .question { font-size: 42px; font-weight: 900; color: #ffd93d; margin-bottom: 30px; text-shadow: 0 0 20px rgba(255,217,61,0.5); text-align: center; }
+  .btn-group { display: flex; flex-direction: column; gap: 15px; width: 80%; max-width: 320px; }
+  .btn { 
+    padding: 16px; background: rgba(78,204,163,0.1); color: #4ecca3; 
+    font-weight: 800; font-size: 18px; border-radius: 12px; border: 2px solid #4ecca3; 
+    cursor: pointer; transition: all 0.2s; text-align: center;
+  }
+  .btn:hover, .btn:active { background: #4ecca3; color: #0a1128; transform: scale(1.02); }
+
+  /* ================= ЭКРАН 2: ДИСКЛЕЙМЕР ================= */
+  #disclaimer-screen {
+    position: absolute; inset: 0; z-index: 15;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    opacity: 0; pointer-events: none; transition: opacity 0.5s ease;
+    background: #000;
+  }
+  #disclaimer-screen.active { opacity: 1; pointer-events: auto; }
+
+  #bg5-container {
+    position: absolute; inset: 0;
+    background: url('bg5.jpg') center/cover no-repeat;
+    /* Замедлили анимацию с 10с до 25с */
+    animation: stretch-bg 25s linear forwards;
+    z-index: -1;
+    opacity: 0.6;
+  }
+  @keyframes stretch-bg {
+    0% { transform: scaleX(1); }
+    100% { transform: scaleX(6); }
+  }
+
+  .disclaimer-text {
+    position: relative; z-index: 2;
+    width: 90%; max-width: 480px; padding: 20px;
+    background: rgba(0,0,0,0.85);
+    border: 2px solid #ff0000; border-radius: 12px;
+    color: #fff; font-size: 14px; line-height: 1.6;
+    text-align: center; font-weight: bold;
+    box-shadow: 0 0 30px rgba(255,0,0,0.5);
+  }
+  /* Стиль для заголовка дисклеймера */
+  .disclaimer-title {
+    font-size: 18px; color: #ff0000; margin-bottom: 10px; display: block;
+  }
+
+  #go-btn-disclaimer {
+    position: relative; z-index: 2; margin-top: 30px;
+    padding: 16px 40px; background: #ff0000; color: #fff;
+    font-weight: 900; font-size: 20px; border-radius: 12px;
+    border: 2px solid #fff; cursor: pointer;
+    box-shadow: 0 0 20px rgba(255,0,0,0.8);
+    opacity: 0; pointer-events: none; transition: opacity 1s ease, transform 0.2s;
+  }
+  #go-btn-disclaimer.show { opacity: 1; pointer-events: auto; animation: pulse-red 1s infinite alternate; }
+  #go-btn-disclaimer:active { transform: scale(0.95); }
+  @keyframes pulse-red {
+    from { box-shadow: 0 0 20px rgba(255,0,0,0.8); }
+    to { box-shadow: 0 0 40px rgba(255,0,0,1); }
+  }
+
+  /* ================= ЭКРАН 3: ЗВЕЗДНЫЕ ВОЙНЫ ================= */
+  #crawl-screen {
+    position: absolute; inset: 0; display: flex; justify-content: center; align-items: center;
+    perspective: 400px; z-index: 5; overflow: hidden;
+    opacity: 0; pointer-events: none; transition: opacity 1s ease;
+  }
+  #crawl-screen.active { opacity: 1; pointer-events: auto; }
+
+  .crawl {
+    position: relative; width: 90%; max-width: 600px;
+    color: #ffd93d; font-weight: bold; text-align: justify;
+    
+    font-size: 33px; line-height: 1.5;
+    
+    transform-origin: 50% 100%;
+    top: 100vh; 
+    
+    /* Анимация: текст поднимается выше и останавливается */
+    animation: crawl 30s linear forwards;
+  }
+
+  @keyframes crawl {
+    0% { transform: rotateX(25deg) translateY(0); }
+    /* Поднимаем на -115vh, чтобы он оказался в красном квадрате */
+    100% { transform: rotateX(25deg) translateY(-115vh); }
+  }
+
+  .crawl h1 { text-align: center; font-size: 48px; margin-bottom: 20px; text-transform: uppercase; }
+  .crawl h2 { text-align: center; font-size: 30px; margin-bottom: 40px; color: #a8e6ff; }
+  .crawl p { margin-bottom: 20px; }
+  .crawl .center { text-align: center; font-style: italic; color: #4ecca3; margin-top: 40px; }
+
+  #go-btn {
+    position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%);
+    padding: 16px 36px; background:#4ecca3; color:#0a1128; font-weight:900; font-size:18px;
+    border-radius:14px; border:none; cursor:pointer; z-index: 10;
+    box-shadow:0 8px 24px rgba(78,204,163,.35);
+    opacity: 0; pointer-events: none; transition: opacity 1s ease;
+  }
+  #go-btn.show { opacity: 1; pointer-events: auto; animation: pulse 1.5s infinite alternate; }
+  @keyframes pulse {
+    from { transform: translateX(-50%) scale(1); }
+    to { transform: translateX(-50%) scale(1.05); }
+  }
+</style>
+</head>
+<body>
+
+<!-- Музыка -->
+<audio id="bgm" src="music6.mp3" loop preload="auto"></audio>
+<audio id="sfx7" src="music7.mp3" loop preload="auto"></audio>
+
+<!-- ЭКРАН 1 -->
+<div id="intro-screen">
+  <div class="disclaimer-top">Для полноты погружения включи звук,<br><span style="white-space: nowrap;">да погромче</span></div>
+  <div class="question">ГОТОВА?</div>
+  <div class="btn-group">
+    <button class="btn" onclick="startSequence()">ДА</button>
+    <button class="btn" onclick="startSequence()">ОФКЕРС ДА, ЧЕ ЗА ВОПРОСЫ?</button>
+  </div>
+</div>
+
+<!-- ЭКРАН 2 -->
+<div id="disclaimer-screen">
+  <div id="bg5-container"></div>
+  <div class="disclaimer-text">
+    <span class="disclaimer-title">ДИСКЛЕЙМЕР!</span>
+    ДАННЫЙ МАТЕРИАЛ И/ИЛИ АУДИОВИЗУАЛЬНОЕ ПОВЕСТВОВАНИЕ ИЗГОТОВЛЕНЫ И/ИЛИ РАСПРОСТРАНЕНЫ ПРИ УЧАСТИИ И/ИЛИ ПРИ СОДЕЙСТВИИ ТАЙНОГО САНТЫ, ПРИЗНАННОГО В РОССИЙСКОЙ ФЕДЕРАЦИИ ПОХИТИТЕЛЕМ НОВОГОДНИХ ПОДАРКОВ И ПОДОЗРЕВАЕМЫМ В РАСПРОСТРАНЕНИИ ИДЕИ ПРАЗДНОВАТЬ РОЖДЕСТВО 25 ДЕКАБРЯ, А НЕ 7 ЯНВАРЯ
+  </div>
+  <button id="go-btn-disclaimer" onclick="startCrawl()">ПОШЛА ЖАРА</button>
+</div>
+
+<!-- ЭКРАН 3 -->
+<div id="crawl-screen">
+  <div class="crawl" id="crawl-text">
+    <h1>Эпизод I</h1>
+    <h2>ДЕЛО О ТАЙНОМ САНТЕ</h2>
+    <p>Привет, детектив.</p>
+    <p>Тайный Санта где-то рядом. Он петляет по заснеженному лесу и уже оставил <b>шесть странных улик</b>.</p>
+    <p>Пройди три уровня, собери все улики — узнаешь, кто он. А заодно — где лежит твой подарок.</p>
+    <p class="center">Да пребудет с тобой новогодняя сила...</p>
+  </div>
+</div>
+
+<!-- Финальная кнопка перехода -->
+<button id="go-btn" onclick="window.location.href = 'level1.html'">ПОГНАЛИ УЖЕ!!!</button>
+
+<script>
+const bgm = document.getElementById('bgm');
+const sfx7 = document.getElementById('sfx7');
+const introScreen = document.getElementById('intro-screen');
+const disclaimerScreen = document.getElementById('disclaimer-screen');
+const crawlScreen = document.getElementById('crawl-screen');
+const crawlText = document.getElementById('crawl-text');
+const goBtn = document.getElementById('go-btn');
+const goBtnDisc = document.getElementById('go-btn-disclaimer');
+
+function startSequence() {
+  introScreen.classList.add('fade-out');
+  
+  setTimeout(() => {
+    disclaimerScreen.classList.add('active');
+    sfx7.play().catch(()=>{}); 
+    
+    setTimeout(() => {
+      goBtnDisc.classList.add('show');
+    }, 10000);
+
+  }, 500); 
+}
+
+function startCrawl() {
+  sfx7.pause();
+  bgm.play().catch(()=>{});
+
+  disclaimerScreen.classList.remove('active');
+  
+  setTimeout(() => {
+    crawlScreen.classList.add('active');
+  }, 500);
+}
+
+crawlText.addEventListener('animationend', () => {
+  goBtn.classList.add('show');
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Уровень 1 — Погоня по снегу</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { height:100%; overflow:hidden; background:#0a1128; font-family:-apple-system,"Segoe UI",sans-serif; color:#fff; touch-action:none; }
+  canvas { display:block; }
+  .hud { position:fixed; top:14px; left:0; right:0; display:flex; justify-content:space-around; pointer-events:none; font-size:16px; font-weight:700; text-shadow:0 2px 8px #000; z-index:2; gap:8px; padding:0 12px; }
+  .hud .val { color:#4ecca3; }
+  .overlay { position:fixed; inset:0; background:rgba(10,17,40,.94); display:flex; flex-direction:column;
+             align-items:center; justify-content:center; padding:20px; text-align:center; gap:12px;
+             z-index:10; overflow-y:auto; }
+  .hidden { display:none; }
+  .overlay h1 { font-size:24px; color:#ffd93d; }
+  .overlay p { font-size:15px; opacity:.9; max-width:420px; line-height:1.5; }
+  .subtitle { font-size:13px !important; color:#a8e6ff !important; opacity:.8 !important; letter-spacing:.5px; text-transform:uppercase; }
+  .clues { display:flex; flex-direction:column; gap:10px; width:100%; max-width:380px; margin:4px 0; }
+  .clue { background:rgba(255,217,61,.08); border:1px solid rgba(255,217,61,.3);
+          border-radius:12px; padding:12px 14px; text-align:left;
+          animation:slideIn .6s ease both; }
+  .clue:nth-child(2) { animation-delay:.4s; }
+  .clue-icon { font-size:22px; line-height:1; }
+  .clue-title { font-weight:700; color:#ffd93d; font-size:14px; margin:4px 0 4px; }
+  .clue-text { font-size:13px; opacity:.88; line-height:1.45; }
+  @keyframes slideIn { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:translateY(0); } }
+  #qrcode { display:none; background:#fff; padding:10px; border-radius:12px; line-height:0; }
+  .btn { display:inline-block; padding:14px 28px; background:#4ecca3; color:#0a1128;
+         font-weight:700; font-size:17px; border-radius:12px; text-decoration:none; border:none; cursor:pointer; }
+  .link { color:#7ec8ff; font-size:11px; word-break:break-all; opacity:.6; max-width:420px; }
+  #music-btn { position:fixed; bottom:14px; right:14px; z-index:20; width:44px; height:44px; border-radius:50%; background:rgba(78,204,163,0.8); color:#0a1128; font-size:20px; border:none; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+</style>
+</head>
+<body>
+
+<audio id="bgm" src="music1.mp3" loop preload="auto"></audio>
+<audio id="lose-sound" src="music4.mp3" preload="auto"></audio>
+<button id="music-btn" onclick="toggleMusic()">🔇</button>
+
+<canvas id="game"></canvas>
+<div class="hud">
+  <div>🔮 <span class="val" id="score">0</span> / 15</div>
+  <div>❤️ <span class="val" id="lives">3</span></div>
+</div>
+
+<div id="start" class="overlay">
+  <h1>🔮 Уровень 1: Погоня</h1>
+  <p>Санта убегает и разбрасывает <b>ёлочные игрушки</b> (лови их), <b>угольки</b> и <b>бомбы</b> (не лови!).</p>
+  <p>Осторожно: поднялся сильный <b>ветер</b>! Игрушки будет сносить в сторону.</p>
+  <p>Поймай <b>15 игрушек</b>. Бомба отнимает 2 жизни.</p>
+  <button class="btn" onclick="startGame()">В погоню</button>
+</div>
+
+<div id="lose" class="overlay hidden">
+  <h1>💥 Санта ушёл</h1>
+  <p>Слишком много промахов. Попробуй ещё раз.</p>
+  <button class="btn" onclick="restart()">Ещё раз</button>
+</div>
+
+<div id="win" class="overlay hidden">
+  <h1>✅ Он ушёл, но оставил следы</h1>
+  <p class="subtitle">Улики 1–2 из 6</p>
+  <div class="clues">
+    <div class="clue">
+      <div class="clue-icon">🎼</div>
+      <div class="clue-title">Музыка Глинки</div>
+      <div class="clue-text">Из обронённых наушников доносится увертюра к «Руслану и Людмиле». Глинка? Серьёзно?</div>
+    </div>
+    <div class="clue">
+      <div class="clue-icon">🔥</div>
+      <div class="clue-title">Феникс на пушке</div>
+      <div class="clue-text">На свежем снегу — отпечаток: огненная птица гордо восседает на стволе старинной пушки.</div>
+    </div>
+  </div>
+  <p>Продолжай погоню:</p>
+  <div id="qrcode"></div>
+  <a id="nextBtn" class="btn" href="#">→ Уровень 2</a>
+  <div class="link" id="nextUrlText"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const dpr = Math.min(window.devicePixelRatio || 1, 2);
+let W, H;
+function resize() {
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener('resize', resize); resize();
+
+const bgImg = new Image();
+bgImg.src = 'bg1.jpg';
+
+const hatImg = new Image();
+hatImg.src = 'bg6.png'; // Шапка Санты
+
+const bgm = document.getElementById('bgm');
+const loseSound = document.getElementById('lose-sound');
+const musicBtn = document.getElementById('music-btn');
+let musicOn = false;
+
+function toggleMusic() {
+  if (musicOn) { bgm.pause(); musicBtn.textContent = '🔇'; musicOn = false; }
+  else { bgm.play().catch(()=>{}); musicBtn.textContent = '🔊'; musicOn = true; }
+}
+
+const TARGET = 15;
+const START_LIVES = 3;
+const COAL_CHANCE = 0.2;
+const BOMB_CHANCE = 0.1;
+
+let basket = { x: 0, w: 110, h: 40 };
+let items = [];
+let caught = 0, lives = START_LIVES, running = false;
+let spawnAcc = 0, lastT = 0, elapsed = 0;
+let wind = 0;
+const keys = {};
+
+document.addEventListener('keydown', e => keys[e.key] = true);
+document.addEventListener('keyup',   e => keys[e.key] = false);
+canvas.addEventListener('touchstart', e => { moveBasket(e.touches[0].clientX); e.preventDefault(); }, {passive:false});
+canvas.addEventListener('touchmove',  e => { moveBasket(e.touches[0].clientX); e.preventDefault(); }, {passive:false});
+canvas.addEventListener('mousemove',  e => moveBasket(e.clientX));
+
+function moveBasket(x) { basket.x = Math.max(0, Math.min(W - basket.w, x - basket.w / 2)); }
+
+function startGame() {
+  document.getElementById('start').classList.add('hidden');
+  document.getElementById('lose').classList.add('hidden');
+  basket.w = Math.min(110, W * 0.22);
+  basket.h = 40; // Вернул стандартную высоту для коллизий
+  basket.x = (W - basket.w) / 2;
+  caught = 0; lives = START_LIVES; items = []; spawnAcc = 0; elapsed = 0; wind = 0;
+  document.getElementById('score').textContent = 0;
+  document.getElementById('lives').textContent = START_LIVES;
+  running = true; lastT = performance.now();
+  
+  loseSound.pause(); 
+  bgm.currentTime = 0;
+  bgm.play().then(()=>{ musicOn = true; musicBtn.textContent = '🔊'; }).catch(()=>{});
+  
+  requestAnimationFrame(loop);
+}
+function restart() { startGame(); }
+
+function spawn() {
+  const rand = Math.random();
+  let type = 'flake';
+  if (rand < BOMB_CHANCE) type = 'bomb';
+  else if (rand < BOMB_CHANCE + COAL_CHANCE) type = 'coal';
+
+  const size = type === 'flake' ? 30 : 30;
+  items.push({
+    x: Math.random() * (W - size),
+    y: -size,
+    size,
+    vy: 130 + Math.random() * 120 + elapsed * 6,
+    rot: Math.random() * Math.PI,
+    rotSpeed: (Math.random() - 0.5) * 4,
+    color: ['#ff4d4d', '#ffd93d', '#4ea8ff', '#a8e6ff'][Math.floor(Math.random()*4)],
+    type: type
+  });
+}
+
+function loop(t) {
+  const dt = Math.min(0.05, (t - lastT) / 1000); lastT = t;
+  if (!running) return;
+  elapsed += dt;
+  wind = Math.sin(elapsed * 1.5) * 120;
+  update(dt);
+  render();
+  if (running) requestAnimationFrame(loop);
+}
+
+function update(dt) {
+  const kSpeed = 700;
+  if (keys['ArrowLeft']  || keys['a'] || keys['ф']) basket.x = Math.max(0, basket.x - kSpeed * dt);
+  if (keys['ArrowRight'] || keys['d'] || keys['в']) basket.x = Math.min(W - basket.w, basket.x + kSpeed * dt);
+
+  const interval = Math.max(0.18, 0.5 - elapsed * 0.008);
+  spawnAcc += dt;
+  while (spawnAcc > interval) { spawnAcc -= interval; spawn(); }
+
+  const bY = H - 100;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    it.y += it.vy * dt; 
+    it.x += wind * dt;
+    it.rot += it.rotSpeed * dt;
+
+    if (it.x < 0) it.x = 0;
+    if (it.x > W - it.size) it.x = W - it.size;
+
+    if (it.y + it.size > bY && it.y < bY + basket.h &&
+        it.x + it.size > basket.x && it.x < basket.x + basket.w) {
+      items.splice(i, 1);
+      
+      if (it.type === 'flake') {
+        caught++;
+        document.getElementById('score').textContent = caught;
+        if (caught >= TARGET) return winGame();
+      } else if (it.type === 'coal') {
+        lives--;
+        document.getElementById('lives').textContent = Math.max(0, lives);
+        if (lives <= 0) return loseGame();
+      } else if (it.type === 'bomb') {
+        lives -= 2;
+        document.getElementById('lives').textContent = Math.max(0, lives);
+        if (lives <= 0) return loseGame();
+      }
+      continue;
+    }
+    if (it.y > H + 50) {
+      items.splice(i, 1);
+      if (it.type === 'flake') {
+        lives--;
+        document.getElementById('lives').textContent = Math.max(0, lives);
+        if (lives <= 0) return loseGame();
+      }
+    }
+  }
+}
+
+function drawOrnament(x, y, r, rot, color) {
+  ctx.save(); ctx.translate(x + r, y + r); ctx.rotate(Math.sin(rot) * 0.2);
+  ctx.strokeStyle = '#aaa'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, -r); ctx.lineTo(0, -r - 8); ctx.stroke();
+  ctx.fillStyle = '#ddd'; ctx.fillRect(-r*0.15, -r*0.9, r*0.3, r*0.2);
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.8, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill();
+  ctx.beginPath(); ctx.arc(-r*0.3, -r*0.3, r*0.2, 0, Math.PI*2); ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fill();
+  ctx.restore();
+}
+
+function drawCoal(x, y, s) {
+  ctx.save(); ctx.translate(x + s/2, y + s/2);
+  ctx.fillStyle = '#2a2a35'; ctx.strokeStyle = '#555'; ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  const pts = 6;
+  for (let i = 0; i < pts; i++) {
+    const ang = (Math.PI * 2 / pts) * i + 0.3;
+    const rr = s * (0.4 + (i % 2) * 0.08);
+    const px = Math.cos(ang) * rr, py = Math.sin(ang) * rr;
+    i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  }
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+
+function drawBomb(x, y, s) {
+  ctx.save(); ctx.translate(x + s/2, y + s/2);
+  ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(0, 0, s/2, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = '#ff6b6b'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, -s/2); ctx.lineTo(5, -s/2 - 8); ctx.strokeStyle = '#d4af37'; ctx.stroke();
+  ctx.restore();
+}
+
+function render() {
+  if (bgImg.complete && bgImg.naturalWidth > 0) {
+    ctx.drawImage(bgImg, 0, 0, W, H);
+    ctx.fillStyle = 'rgba(10,17,40,0.7)';
+    ctx.fillRect(0, 0, W, H);
+  } else {
+    ctx.fillStyle = '#0a1128';
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  const bY = H - 100;
+  
+  // Рисуем Шапку Санты (bg6.png)
+  if (hatImg.complete && hatImg.naturalWidth > 0) {
+    ctx.save();
+    // Ставим точку отрисовки в центр верхней границы корзины
+    ctx.translate(basket.x + basket.w / 2, bY + basket.h);
+    // Переворачиваем по вертикали (открытая часть будет сверху)
+    ctx.scale(1, -1);
+    
+    // Вычисляем размеры с сохранением пропорций
+    const drawW = basket.w * 1.3; // Чуть шире зоны захвата
+    const drawH = drawW * (hatImg.height / hatImg.width);
+    
+    // Рисуем так, чтобы опушка шапки была на уровне корзины
+    ctx.drawImage(hatImg, -drawW / 2, 0, drawW, drawH);
+    ctx.restore();
+  } else {
+    // Заглушка, если картинка не загрузилась
+    ctx.fillStyle = '#4ecca3'; ctx.fillRect(basket.x, bY, basket.w, basket.h);
+  }
+
+  for (const it of items) {
+    if (it.type === 'flake') drawOrnament(it.x, it.y, it.size / 2, it.rot, it.color);
+    else if (it.type === 'coal') drawCoal(it.x, it.y, it.size);
+    else if (it.type === 'bomb') drawBomb(it.x, it.y, it.size);
+  }
+}
+
+function loseGame() {
+  running = false; 
+  bgm.pause(); musicOn = false;
+  loseSound.currentTime = 0;
+  loseSound.play().catch(()=>{});
+  document.getElementById('lose').classList.remove('hidden');
+}
+
+function winGame() {
+  running = false; bgm.pause(); musicOn = false;
+  const next = new URL('level2.html', location.href).href;
+  document.getElementById('nextBtn').href = next;
+  document.getElementById('nextUrlText').textContent = next;
+  document.getElementById('win').classList.remove('hidden');
+  if (typeof QRCode !== 'undefined') {
+    const box = document.getElementById('qrcode');
+    box.style.display = 'block';
+    new QRCode(box, { text: next, width: 180, height: 180, colorDark: '#0a1128', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
+  }
+}
+</script>
+</body>
+</html>

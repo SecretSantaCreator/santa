@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Уровень 3 — Следы Санты</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { height:100%; overflow:hidden; background:#0a1128; font-family:-apple-system,"Segoe UI",sans-serif; color:#fff; touch-action:none; }
+  body::before {
+    content: ''; position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    background: url('bg3.jpg') center/cover no-repeat;
+    opacity: 0.3; z-index: -1;
+  }
+  .hud { position:fixed; top:14px; left:0; right:0; display:flex; justify-content:space-around; pointer-events:none; font-size:16px; font-weight:700; text-shadow:0 2px 8px #000; z-index:2; gap:8px; padding:0 12px; }
+  .hud .val { color:#ffd93d; }
+  .hud .low { color:#ff6b6b; }
+  .overlay { position:fixed; inset:0; background:rgba(10,17,40,.94); display:flex; flex-direction:column;
+             align-items:center; justify-content:center; padding:20px; text-align:center; gap:12px;
+             z-index:10; overflow-y:auto; }
+  .hidden { display:none; }
+  .overlay h1 { font-size:24px; color:#ffd93d; }
+  .overlay p { font-size:15px; opacity:.9; max-width:420px; line-height:1.5; }
+  .subtitle { font-size:13px !important; color:#a8e6ff !important; opacity:.8 !important; letter-spacing:.5px; text-transform:uppercase; }
+  .clues { display:flex; flex-direction:column; gap:10px; width:100%; max-width:380px; margin:4px 0; }
+  .clue { background:rgba(255,217,61,.08); border:1px solid rgba(255,217,61,.3);
+          border-radius:12px; padding:12px 14px; text-align:left;
+          animation:slideIn .6s ease both; }
+  .clue:nth-child(2) { animation-delay:.4s; }
+  .clue-icon { font-size:22px; line-height:1; }
+  .clue-title { font-weight:700; color:#ffd93d; font-size:14px; margin:4px 0 4px; }
+  .clue-text { font-size:13px; opacity:.88; line-height:1.45; }
+  @keyframes slideIn { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:translateY(0); } }
+  #qrcode { display:none; background:#fff; padding:10px; border-radius:12px; line-height:0; }
+  .btn { display:inline-block; padding:14px 28px; background:#4ecca3; color:#0a1128;
+         font-weight:700; font-size:17px; border-radius:12px; text-decoration:none; border:none; cursor:pointer; }
+  .link { color:#7ec8ff; font-size:11px; word-break:break-all; opacity:.6; max-width:420px; }
+  #music-btn { position:fixed; bottom:14px; right:14px; z-index:20; width:44px; height:44px; border-radius:50%; background:rgba(78,204,163,0.8); color:#0a1128; font-size:20px; border:none; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+
+  #game-area { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: 60px 10px 60px; }
+  .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; width: 100%; max-width: 500px; }
+  .card { position: relative; width: 100%; aspect-ratio: 4/5; perspective: 1000px; cursor: pointer; }
+  .card-inner { position: relative; width: 100%; height: 100%; transition: transform 0.4s; transform-style: preserve-3d; }
+  .card.flipped .card-inner { transform: rotateY(180deg); }
+  .card-front, .card-back { position: absolute; width: 100%; height: 100%; backface-visibility: hidden; border-radius: 8px; display: flex; align-items: center; justify-content: center; user-select: none; }
+  .card-front { background: #0a1128 url('bg4.jpg') center/cover no-repeat; border: 1px solid rgba(78,204,163,0.8); color: transparent; }
+  .card-back { background: rgba(255,255,255,0.1); border: 1px solid #a8e6ff; transform: rotateY(180deg); font-size: 26px; }
+  .card.matched .card-inner { transform: rotateY(180deg); }
+  .card.matched .card-back { border-color: #ffd93d; background: rgba(255,217,61,0.15); }
+</style>
+</head>
+<body>
+
+<audio id="bgm" src="music3.mp3" loop preload="auto"></audio>
+<audio id="lose-sound" src="music4.mp3" preload="auto"></audio>
+<button id="music-btn" onclick="toggleMusic()">🔇</button>
+
+<div class="hud">
+  <div>🔍 <span class="val" id="pairs">0</span> / 12</div>
+  <div>⏱ <span id="time">75</span>с</div>
+</div>
+
+<div id="start" class="overlay">
+  <h1>🔍 Уровень 3: Следы</h1>
+  <p>Санта оставил 12 пар одинаковых улик. Найди их все.</p>
+  <p><b>Внимание:</b> каждые 3 найденные пары оставшиеся карточки <b>перемешиваются</b>!</p>
+  <p>У тебя <b>75 секунд</b>.</p>
+  <button class="btn" onclick="startGame()">Начать</button>
+</div>
+
+<div id="win" class="overlay hidden">
+  <h1>🎉 Шифр разгадан</h1>
+  <p class="subtitle">Улики 5–6 из 6</p>
+  <div class="clues">
+    <div class="clue">
+      <div class="clue-icon">🔮</div>
+      <div class="clue-title">Пророк Санбой</div>
+      <div class="clue-text">В снегу проступает лик... Пророк Санбой? Он смотрит прямо в душу и шепчет что-то невнятное.</div>
+    </div>
+    <div class="clue">
+      <div class="clue-icon">📺</div>
+      <div class="clue-title">Андрей Малахов</div>
+      <div class="clue-text">Из открытого окна доносится: «Здравствуйте, дорогие мои!» Это же Андрей Малахов. Что он здесь делает?</div>
+    </div>
+  </div>
+  <p>Ты собрал все улики. Пора узнать имя:</p>
+  <div id="qrcode"></div>
+  <a id="nextBtn" class="btn" href="#">→ Раскрыть дело</a>
+  <div class="link" id="nextUrlText"></div>
+</div>
+
+<div id="lose" class="overlay hidden">
+  <h1>⌛ Время вышло</h1>
+  <p>Санта слишком хорошо спрятал следы. Соберись — попробуй ещё раз.</p>
+  <button class="btn" onclick="restart()">Ещё раз</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+const bgm = document.getElementById('bgm');
+const loseSound = document.getElementById('lose-sound');
+const musicBtn = document.getElementById('music-btn');
+let musicOn = false;
+function toggleMusic() {
+  if (musicOn) { bgm.pause(); musicBtn.textContent = '🔇'; musicOn = false; }
+  else { bgm.play().catch(()=>{}); musicBtn.textContent = '🔊'; musicOn = true; }
+}
+
+const TIME_LIMIT = 75; // УМЕНЬШЕНО С 90 ДО 75
+const ICONS = ['🎅', '🎁', '❄️', '🦌', '⭐', '🔔', '🕯️', '🧦', '🍪', '☃️', '🎄', '🧤'];
+
+let deck = [];
+let flippedCards = [];
+let matchedPairs = 0;
+let timeLeft = TIME_LIMIT;
+let timerInterval = null;
+let lockBoard = false;
+let running = false;
+
+function startGame() {
+  document.getElementById('start').classList.add('hidden');
+  document.getElementById('lose').classList.add('hidden');
+  
+  matchedPairs = 0; timeLeft = TIME_LIMIT; flippedCards = []; lockBoard = false; running = true;
+  document.getElementById('pairs').textContent = '0';
+  document.getElementById('time').textContent = TIME_LIMIT;
+  document.getElementById('time').classList.remove('low');
+  
+  loseSound.pause();
+  if (!musicOn) { bgm.play().then(()=>{ musicOn = true; musicBtn.textContent = '🔊'; }).catch(()=>{}); }
+  
+  createDeck();
+  renderGrid();
+  
+  clearInterval(timerInterval);
+  timerInterval = setInterval(() => {
+    if (!running) return;
+    timeLeft--;
+    document.getElementById('time').textContent = timeLeft;
+    if (timeLeft <= 15) document.getElementById('time').classList.add('low');
+    if (timeLeft <= 0) loseGame();
+  }, 1000);
+}
+
+function restart() { startGame(); }
+
+function createDeck() {
+  let cards = [];
+  for (let i = 0; i < ICONS.length; i++) {
+    cards.push({ id: i, icon: ICONS[i], matched: false });
+    cards.push({ id: i, icon: ICONS[i], matched: false });
+  }
+  deck = cards.sort(() => Math.random() - 0.5);
+}
+
+function renderGrid() {
+  let gridHTML = '<div class="grid">';
+  for (let i = 0; i < deck.length; i++) {
+    const c = deck[i];
+    const matchedClass = c.matched ? 'matched' : '';
+    gridHTML += `
+      <div class="card ${matchedClass}" id="card-${i}" onclick="flipCard(${i})">
+        <div class="card-inner">
+          <div class="card-front">?</div> 
+          <div class="card-back">${c.icon}</div>
+        </div>
+      </div>
+    `;
+  }
+  gridHTML += '</div>';
+  
+  let container = document.getElementById('game-area');
+  if (!container) {
+    container = document.createElement('div');
+    container.id = 'game-area';
+    document.body.appendChild(container);
+  }
+  container.innerHTML = gridHTML;
+}
+
+function flipCard(index) {
+  if (!running || lockBoard) return;
+  const cardData = deck[index];
+  const cardEl = document.getElementById('card-' + index);
+  
+  if (cardData.matched || flippedCards.includes(index)) return;
+  
+  cardEl.classList.add('flipped');
+  flippedCards.push(index);
+  
+  if (flippedCards.length === 2) {
+    checkMatch();
+  }
+}
+
+function checkMatch() {
+  lockBoard = true;
+  const idx1 = flippedCards[0];
+  const idx2 = flippedCards[1];
+  const card1 = deck[idx1];
+  const card2 = deck[idx2];
+  
+  if (card1.id === card2.id) {
+    card1.matched = true;
+    card2.matched = true;
+    document.getElementById('card-' + idx1).classList.add('matched');
+    document.getElementById('card-' + idx2).classList.add('matched');
+    
+    matchedPairs++;
+    document.getElementById('pairs').textContent = matchedPairs;
+    flippedCards = [];
+    lockBoard = false;
+    
+    if (matchedPairs > 0 && matchedPairs % 3 === 0 && matchedPairs < 12) {
+      setTimeout(shuffleRemaining, 500);
+    }
+    
+    if (matchedPairs === 12) {
+      winGame();
+    }
+  } else {
+    setTimeout(() => {
+      document.getElementById('card-' + idx1).classList.remove('flipped');
+      document.getElementById('card-' + idx2).classList.remove('flipped');
+      flippedCards = [];
+      lockBoard = false;
+    }, 600);
+  }
+}
+
+function shuffleRemaining() {
+  let unmatchedIndices = [];
+  for (let i = 0; i < deck.length; i++) {
+    if (!deck[i].matched) unmatchedIndices.push(i);
+  }
+  
+  let unmatchedCards = unmatchedIndices.map(i => deck[i]);
+  unmatchedCards.sort(() => Math.random() - 0.5);
+  
+  for (let j = 0; j < unmatchedIndices.length; j++) {
+    deck[unmatchedIndices[j]] = unmatchedCards[j];
+  }
+  
+  for (let i of unmatchedIndices) {
+    const cardBack = document.querySelector(`#card-${i} .card-back`);
+    if (cardBack) {
+       cardBack.style.opacity = 0;
+       setTimeout(() => { cardBack.textContent = deck[i].icon; cardBack.style.opacity = 1; }, 150);
+    }
+  }
+}
+
+function loseGame() {
+  running = false;
+  clearInterval(timerInterval);
+  bgm.pause(); musicOn = false;
+  loseSound.currentTime = 0;
+  loseSound.play().catch(()=>{});
+  document.getElementById('lose').classList.remove('hidden');
+}
+
+function winGame() {
+  running = false;
+  clearInterval(timerInterval);
+  bgm.pause(); musicOn = false;
+  
+  const next = new URL('final.html', location.href).href;
+  document.getElementById('nextBtn').href = next;
+  document.getElementById('nextUrlText').textContent = next;
+  document.getElementById('win').classList.remove('hidden');
+  if (typeof QRCode !== 'undefined') {
+    const box = document.getElementById('qrcode');
+    box.style.display = 'block';
+    new QRCode(box, { text: next, width: 180, height: 180, colorDark: '#0a1128', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
+  }
+}
+
+window.onload = () => {
+  const container = document.createElement('div');
+  container.id = 'game-area';
+  document.body.appendChild(container);
+};
+</script>
+</body>
+</html>

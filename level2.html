@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Уровень 2 — Снайпер</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { height:100%; overflow:hidden; background:#0a1128; font-family:-apple-system,"Segoe UI",sans-serif; color:#fff; touch-action:none; }
+  canvas { display:block; }
+  .hud { position:fixed; top:14px; left:0; right:0; display:flex; justify-content:space-around; pointer-events:none; font-size:16px; font-weight:700; text-shadow:0 2px 8px #000; z-index:2; gap:8px; padding:0 12px; }
+  .hud .val { color:#ffd93d; }
+  .hud .low { color:#ff6b6b; }
+  .overlay { position:fixed; inset:0; background:rgba(10,17,40,.94); display:flex; flex-direction:column;
+             align-items:center; justify-content:center; padding:20px; text-align:center; gap:12px;
+             z-index:10; overflow-y:auto; }
+  .hidden { display:none; }
+  .overlay h1 { font-size:24px; color:#ffd93d; }
+  .overlay p { font-size:15px; opacity:.9; max-width:420px; line-height:1.5; }
+  .subtitle { font-size:13px !important; color:#a8e6ff !important; opacity:.8 !important; letter-spacing:.5px; text-transform:uppercase; }
+  .clues { display:flex; flex-direction:column; gap:10px; width:100%; max-width:380px; margin:4px 0; }
+  .clue { background:rgba(255,217,61,.08); border:1px solid rgba(255,217,61,.3);
+          border-radius:12px; padding:12px 14px; text-align:left;
+          animation:slideIn .6s ease both; }
+  .clue:nth-child(2) { animation-delay:.4s; }
+  .clue-icon { font-size:22px; line-height:1; }
+  .clue-title { font-weight:700; color:#ffd93d; font-size:14px; margin:4px 0 4px; }
+  .clue-text { font-size:13px; opacity:.88; line-height:1.45; }
+  @keyframes slideIn { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:translateY(0); } }
+  #qrcode { display:none; background:#fff; padding:10px; border-radius:12px; line-height:0; }
+  .btn { display:inline-block; padding:14px 28px; background:#4ecca3; color:#0a1128;
+         font-weight:700; font-size:17px; border-radius:12px; text-decoration:none; border:none; cursor:pointer; }
+  .link { color:#7ec8ff; font-size:11px; word-break:break-all; opacity:.6; max-width:420px; }
+  #music-btn { position:fixed; bottom:14px; right:14px; z-index:20; width:44px; height:44px; border-radius:50%; background:rgba(78,204,163,0.8); color:#0a1128; font-size:20px; border:none; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+</style>
+</head>
+<body>
+
+<audio id="bgm" src="music2.mp3" loop preload="auto"></audio>
+<audio id="lose-sound" src="music4.mp3" preload="auto"></audio>
+<audio id="sfx-decoys" src="music8.mp3" preload="auto"></audio>
+<button id="music-btn" onclick="toggleMusic()">🔇</button>
+
+<canvas id="game"></canvas>
+<div class="hud">
+  <div>🎅 <span class="val" id="hits">0</span> / 22</div>
+  <div>⏱ <span id="time">45</span>с</div>
+</div>
+
+<div id="start" class="overlay">
+  <h1>🎯 Уровень 2: Снайпер</h1>
+  <p>Тапай <b>только Сант в красных штанах</b>.</p>
+  <p>Синие отнимают <b>3 секунды</b>.<br>Зеленые, желтые и фиолетовые — по <b>1 секунде</b>.</p>
+  <p>Санта теперь <b>летает</b> и стал проворнее! Собери <b>22 красных</b> за 45 секунд.</p>
+  <button class="btn" onclick="startGame()">Поехали</button>
+</div>
+
+<div id="win" class="overlay hidden">
+  <h1>✅ Санта снова ушёл, но не бесследно</h1>
+  <p class="subtitle">Улики 3–4 из 6</p>
+  <div class="clues">
+    <div class="clue">
+      <div class="clue-icon">🏴󠁧󠁢󠁳󠁣󠁴󠁿</div>
+      <div class="clue-title">Флаг Шотландии</div>
+      <div class="clue-text">На ветке трепещет маленький флаг: синее полотно, белый косой крест. Шотландия? При чём тут Шотландия?</div>
+    </div>
+    <div class="clue">
+      <div class="clue-icon">🔁</div>
+      <div class="clue-title">«Серийный Тайный Санта»</div>
+      <div class="clue-text">На заборе нацарапано: «СЕРИЙНЫЙ ТАЙНЫЙ САНТА ВОЗВРАЩАЕТСЯ». Похоже, это не первый его рейд.</div>
+    </div>
+  </div>
+  <p>Продолжай погоню:</p>
+  <div id="qrcode"></div>
+  <a id="nextBtn" class="btn" href="#">→ Уровень 3</a>
+  <div class="link" id="nextUrlText"></div>
+</div>
+
+<div id="lose" class="overlay hidden">
+  <h1>⏰ Время вышло</h1>
+  <p>Санты оказались проворнее. Попробуй ещё раз.</p>
+  <button class="btn" onclick="restart()">Ещё раз</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const dpr = Math.min(window.devicePixelRatio || 1, 2);
+let W, H;
+function resize() {
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener('resize', resize); resize();
+
+const bgImg = new Image(); bgImg.src = 'bg2.jpg';
+
+// Загрузка летающих помех
+const decoyImg8 = new Image(); decoyImg8.src = 'bg8.png';
+const decoyImg9 = new Image(); decoyImg9.src = 'bg9.png';
+
+const bgm = document.getElementById('bgm');
+const loseSound = document.getElementById('lose-sound');
+const sfxDecoys = document.getElementById('sfx-decoys');
+const musicBtn = document.getElementById('music-btn');
+let musicOn = false;
+
+function toggleMusic() {
+  if (musicOn) { bgm.pause(); musicBtn.textContent = '🔇'; musicOn = false; }
+  else { bgm.play().catch(()=>{}); musicBtn.textContent = '🔊'; musicOn = true; }
+}
+
+const TARGET = 22;
+const TIME_LIMIT = 45;
+const GOOD_CHANCE = 0.5; 
+
+const BAD_TYPES = ['bad_blue', 'bad_green', 'bad_yellow', 'bad_purple'];
+
+let hits = 0, timeLeft = TIME_LIMIT, running = false, lastT = 0;
+let active = [], penalties = [], spawnCd = 0;
+let shakeUntil = 0;
+
+// Переменные для помех
+let decoys = [];
+let decoyTimer = 5; // Первая помеха появится через 5 секунд
+
+canvas.addEventListener('pointerdown', e => {
+  if (!running) return;
+  
+  // 1. Проверяем, не попал ли клик по летающей картинке (bg8/bg9)
+  for (let i = decoys.length - 1; i >= 0; i--) {
+    const d = decoys[i];
+    // Проверка попадания в прямоугольник картинки
+    if (e.clientX >= d.x && e.clientX <= d.x + d.w &&
+        e.clientY >= d.y && e.clientY <= d.y + d.h) {
+      decoys.splice(i, 1); // Лопаем помеху
+      return; // Выходим, чтобы не засчитать это как клик по Санте
+    }
+  }
+
+  // 2. Если не помеха, проверяем Сант
+  for (let i = active.length - 1; i >= 0; i--) {
+    const a = active[i];
+    if (Math.hypot(e.clientX - a.x, e.clientY - a.y) <= a.r) {
+      if (a.type === 'good') {
+        hits++;
+        document.getElementById('hits').textContent = hits;
+        active.splice(i, 1);
+        if (hits >= TARGET) return winGame();
+      } else {
+        const penalty = (a.type === 'bad_blue') ? 3 : 1;
+        timeLeft -= penalty;
+        penalties.push({ x: a.x, y: a.y, born: performance.now(), text: '-' + penalty });
+        active.splice(i, 1);
+        shakeUntil = performance.now() + 300;
+      }
+      return;
+    }
+  }
+});
+
+function startGame() {
+  document.getElementById('start').classList.add('hidden');
+  document.getElementById('lose').classList.add('hidden');
+  hits = 0; timeLeft = TIME_LIMIT; active = []; penalties = []; spawnCd = 0.4;
+  decoys = []; decoyTimer = 5; // Сброс помех
+  
+  document.getElementById('hits').textContent = '0';
+  document.getElementById('time').textContent = TIME_LIMIT;
+  document.getElementById('time').classList.remove('low');
+  running = true; lastT = performance.now();
+  
+  loseSound.pause();
+  if (!musicOn) {
+    bgm.play().then(()=>{ musicOn = true; musicBtn.textContent = '🔊'; }).catch(()=>{});
+  } else {
+    bgm.currentTime = 0;
+    bgm.play().catch(()=>{});
+  }
+  
+  requestAnimationFrame(loop);
+}
+function restart() { startGame(); }
+
+function spawn() {
+  const r = Math.min(46, W * 0.11);
+  let type = 'good';
+  if (Math.random() >= GOOD_CHANCE) {
+    type = BAD_TYPES[Math.floor(Math.random() * BAD_TYPES.length)];
+  }
+  
+  const speed = 100 + Math.random() * 80; 
+  const angle = Math.random() * Math.PI * 2;
+
+  active.push({
+    x: r + 10 + Math.random() * (W - 2*r - 20),
+    y: r + 90 + Math.random() * (H - 2*r - 200),
+    r, 
+    born: performance.now(), 
+    life: 1.3 + Math.random() * 0.9,
+    vx: Math.cos(angle) * speed,
+    vy: Math.sin(angle) * speed,
+    type
+  });
+}
+
+function spawnDecoy() {
+  // Выбираем сторону (1 - справа налево, 2 - слева направо)
+  const isRightToLeft = Math.random() > 0.5;
+  const startX = isRightToLeft ? W + 50 : -100;
+  const startY = Math.random() * (H / 2); // Появляются в верхней половине экрана
+  const speedX = isRightToLeft ? -(250 + Math.random() * 100) : (250 + Math.random() * 100);
+  const speedY = 150 + Math.random() * 100; // Летят по диагонали вниз
+
+  decoys.push({
+    img: isRightToLeft ? decoyImg8 : decoyImg9,
+    x: startX,
+    y: startY,
+    vx: speedX,
+    vy: speedY,
+    w: 90, // Размер помехи
+    h: 90
+  });
+
+  // Запускаем звук
+  sfxDecoys.currentTime = 0;
+  sfxDecoys.play().catch(()=>{});
+}
+
+function loop(t) {
+  const dt = Math.min(0.05, (t - lastT) / 1000); lastT = t;
+  if (!running) return;
+
+  timeLeft -= dt;
+  document.getElementById('time').textContent = Math.ceil(Math.max(0, timeLeft));
+  if (timeLeft < 10) document.getElementById('time').classList.add('low');
+  if (timeLeft <= 0) return loseGame();
+
+  spawnCd -= dt;
+  const maxActive = Math.min(7, 3 + Math.floor((TIME_LIMIT - timeLeft) / 8));
+  if (spawnCd <= 0 && active.length < maxActive) {
+    spawn(); spawnCd = 0.28 + Math.random() * 0.18;
+  }
+
+  for (const a of active) {
+    a.x += a.vx * dt;
+    a.y += a.vy * dt;
+    if (a.x < a.r) { a.x = a.r; a.vx *= -1; }
+    if (a.x > W - a.r) { a.x = W - a.r; a.vx *= -1; }
+    if (a.y < a.r + 60) { a.y = a.r + 60; a.vy *= -1; }
+    if (a.y > H - a.r - 40) { a.y = H - a.r - 40; a.vy *= -1; }
+  }
+
+  // Логика помех
+  decoyTimer -= dt;
+  if (decoyTimer <= 0) {
+    spawnDecoy();
+    decoyTimer = 8 + Math.random() * 7; // Следующая через 8-15 секунд
+  }
+
+  for (let i = decoys.length - 1; i >= 0; i--) {
+    let d = decoys[i];
+    d.x += d.vx * dt;
+    d.y += d.vy * dt;
+    // Удаляем, если улетела за экран
+    if (d.x < -200 || d.x > W + 200 || d.y > H + 200) {
+      decoys.splice(i, 1);
+    }
+  }
+
+  active = active.filter(a => (t - a.born) / 1000 < a.life);
+  penalties = penalties.filter(p => (t - p.born) / 1000 < 0.8);
+
+  render(t);
+  requestAnimationFrame(loop);
+}
+
+function drawSanta(cx, cy, r, rot, type) {
+  ctx.save(); 
+  ctx.translate(cx, cy); 
+  ctx.rotate(rot);
+  
+  let color = '#e63946';
+  if (type === 'bad_blue') color = '#457b9d';
+  if (type === 'bad_green') color = '#2a9d8f';
+  if (type === 'bad_yellow') color = '#e9c46a';
+  if (type === 'bad_purple') color = '#9b5de5';
+
+  ctx.fillStyle = '#111';
+  ctx.fillRect(-r*0.5, r*0.2, r*0.2, r*0.3);
+  ctx.fillRect(r*0.3, r*0.2, r*0.2, r*0.3);
+
+  ctx.beginPath(); ctx.ellipse(-r*0.4, r*0.5, r*0.25, r*0.15, 0.2, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(r*0.4, r*0.5, r*0.25, r*0.15, -0.2, 0, Math.PI*2); ctx.fill();
+
+  ctx.beginPath(); ctx.arc(0, 0, r*0.7, 0, Math.PI*2); ctx.fillStyle = color; ctx.fill();
+
+  ctx.beginPath(); ctx.ellipse(0, r*0.2, r*0.7, r*0.3, 0, 0, Math.PI); ctx.fillStyle = '#fff'; ctx.fill();
+  ctx.beginPath(); ctx.arc(-r*0.3, -r*0.2, r*0.15, 0, Math.PI*2); ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.fill();
+
+  ctx.restore();
+}
+
+function render(t) {
+  ctx.save();
+  if (performance.now() < shakeUntil) {
+    const ox = (Math.random() - 0.5) * 15;
+    const oy = (Math.random() - 0.5) * 15;
+    ctx.translate(ox, oy);
+  }
+
+  if (bgImg.complete && bgImg.naturalWidth > 0) {
+    ctx.drawImage(bgImg, -20, -20, W + 40, H + 40);
+    ctx.fillStyle = 'rgba(10,17,40,0.7)';
+    ctx.fillRect(-20, -20, W + 40, H + 40);
+  } else {
+    ctx.fillStyle = '#0a1128';
+    ctx.fillRect(-20, -20, W + 40, H + 40);
+  }
+
+  for (const a of active) {
+    const elapsed = (t - a.born) / 1000;
+    const remaining = Math.max(0, 1 - elapsed / a.life);
+    ctx.globalAlpha = 0.4 + remaining * 0.6;
+    const scale = 0.7 + remaining * 0.3;
+    
+    drawSanta(a.x, a.y, a.r * scale, Math.sin(elapsed * 5) * 0.2, a.type);
+    ctx.globalAlpha = 1;
+  }
+
+  // Отрисовка летающих помех
+  for (const d of decoys) {
+    if (d.img.complete && d.img.naturalWidth > 0) {
+      ctx.drawImage(d.img, d.x, d.y, d.w, d.h);
+    }
+  }
+  
+  for (const p of penalties) {
+    const age = (t - p.born) / 1000;
+    ctx.globalAlpha = 1 - age / 0.8;
+    ctx.fillStyle = '#ff6b6b';
+    ctx.font = 'bold 22px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(p.text, p.x, p.y - age * 40);
+  }
+  ctx.globalAlpha = 1;
+  ctx.textAlign = 'left';
+  ctx.restore();
+}
+
+function loseGame() { 
+  running = false; 
+  bgm.pause(); musicOn = false;
+  loseSound.currentTime = 0;
+  loseSound.play().catch(()=>{});
+  document.getElementById('lose').classList.remove('hidden'); 
+}
+
+function winGame() {
+  running = false;
+  bgm.pause(); musicOn = false;
+  const next = new URL('level3.html', location.href).href;
+  document.getElementById('nextBtn').href = next;
+  document.getElementById('nextUrlText').textContent = next;
+  document.getElementById('win').classList.remove('hidden');
+  if (typeof QRCode !== 'undefined') {
+    const box = document.getElementById('qrcode');
+    box.style.display = 'block';
+    new QRCode(box, { text: next, width: 180, height: 180, colorDark: '#0a1128', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
+  }
+}
+</script>
+</body>
+</html>
